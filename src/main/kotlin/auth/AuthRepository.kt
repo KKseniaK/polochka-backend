@@ -1,0 +1,83 @@
+package com.hse.auth
+
+import com.hse.database.UsersTable
+import java.util.UUID
+import org.jetbrains.exposed.exceptions.ExposedSQLException
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.selectAll
+import org.jetbrains.exposed.sql.transactions.transaction
+
+class AuthRepository {
+
+    fun createUser(email: String, displayName: String?, passwordHash: String): CreateUserResult =
+        transaction {
+            val existingUser = UsersTable
+                .selectAll()
+                .where { UsersTable.email eq email }
+                .firstOrNull()
+
+            if (existingUser != null) {
+                return@transaction CreateUserResult.EmailAlreadyExists
+            }
+
+            try {
+                val userId = UUID.randomUUID()
+                UsersTable.insert { row ->
+                    row[id] = userId
+                    row[UsersTable.email] = email
+                    row[UsersTable.displayName] = displayName
+                    row[UsersTable.passwordHash] = passwordHash
+                }
+
+                CreateUserResult.Created(
+                    UserRecord(
+                        id = userId,
+                        email = email,
+                        displayName = displayName,
+                        passwordHash = passwordHash,
+                    )
+                )
+            } catch (_: ExposedSQLException) {
+                CreateUserResult.EmailAlreadyExists
+            }
+        }
+
+    fun findUserByEmail(email: String): UserRecord? =
+        transaction {
+            UsersTable
+                .selectAll()
+                .where { UsersTable.email eq email }
+                .firstOrNull()
+                ?.toUserRecord()
+        }
+
+    fun findUserById(id: UUID): UserRecord? =
+        transaction {
+            UsersTable
+                .selectAll()
+                .where { UsersTable.id eq id }
+                .firstOrNull()
+                ?.toUserRecord()
+        }
+
+    private fun org.jetbrains.exposed.sql.ResultRow.toUserRecord(): UserRecord =
+        UserRecord(
+            id = this[UsersTable.id],
+            email = this[UsersTable.email],
+            displayName = this[UsersTable.displayName],
+            passwordHash = this[UsersTable.passwordHash],
+        )
+}
+
+data class UserRecord(
+    val id: UUID,
+    val email: String,
+    val displayName: String?,
+    val passwordHash: String,
+)
+
+sealed interface CreateUserResult {
+    data class Created(val user: UserRecord) : CreateUserResult
+    data object EmailAlreadyExists : CreateUserResult
+}

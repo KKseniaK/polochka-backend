@@ -1,5 +1,6 @@
 package com.hse
 
+import com.hse.auth.authRoutes
 import io.ktor.server.application.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
@@ -12,5 +13,6 @@ fun Application.configureRouting() {
         get("/json/kotlinx-serialization") {
             call.respond(mapOf("hello" to "world"))
         }
+        authRoutes()
     }
 }
