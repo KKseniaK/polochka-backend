@@ -1,5 +1,8 @@
 package com.hse.auth
 
+import com.hse.database.FamiliesTable
+import com.hse.database.MembershipsTable
+import com.hse.database.UserProfilesTable
 import com.hse.database.UsersTable
 import java.util.UUID
 import org.jetbrains.exposed.exceptions.ExposedSQLException
@@ -29,6 +32,8 @@ class AuthRepository {
                     row[UsersTable.displayName] = displayName
                     row[UsersTable.passwordHash] = passwordHash
                 }
+                createDefaultFamily(userId, displayName)
+                createDefaultProfile(userId)
 
                 CreateUserResult.Created(
                     UserRecord(
@@ -68,6 +73,30 @@ class AuthRepository {
             displayName = this[UsersTable.displayName],
             passwordHash = this[UsersTable.passwordHash],
         )
+}
+
+private fun createDefaultFamily(userId: UUID, displayName: String?) {
+    val familyId = UUID.randomUUID()
+    FamiliesTable.insert { row ->
+        row[id] = familyId
+        row[name] = "${displayName?.ifBlank { null } ?: "My"} family"
+        row[status] = "active"
+    }
+    MembershipsTable.insert { row ->
+        row[id] = UUID.randomUUID()
+        row[MembershipsTable.userId] = userId
+        row[MembershipsTable.familyId] = familyId
+        row[role] = "owner"
+    }
+}
+
+private fun createDefaultProfile(userId: UUID) {
+    UserProfilesTable.insert { row ->
+        row[id] = UUID.randomUUID()
+        row[UserProfilesTable.userId] = userId
+        row[filterMode] = "warn"
+        row[completedOnboarding] = false
+    }
 }
 
 data class UserRecord(

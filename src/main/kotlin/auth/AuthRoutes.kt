@@ -2,7 +2,7 @@ package com.hse.auth
 
 import com.hse.security.PasswordHasher
 import com.hse.security.TokenStorage
-import io.ktor.http.HttpHeaders
+import com.hse.security.authenticatedUserId
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
@@ -44,8 +44,7 @@ fun Route.authRoutes(repository: AuthRepository = AuthRepository()) {
         }
 
         get("/me") {
-            val token = call.request.headers[HttpHeaders.Authorization].bearerToken()
-            val userId = token?.let(TokenStorage::findUserId)
+            val userId = call.authenticatedUserId()
             val user = userId?.let(repository::findUserById)
 
             if (user == null) {
@@ -59,13 +58,6 @@ fun Route.authRoutes(repository: AuthRepository = AuthRepository()) {
 }
 
 private fun String.cleanEmail(): String = trim().lowercase()
-
-private fun String?.bearerToken(): String? =
-    this
-        ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
-        ?.substringAfter("Bearer ")
-        ?.trim()
-        ?.takeIf { it.isNotBlank() }
 
 private fun UserRecord.toAuthResponse(): AuthResponse =
     AuthResponse(
