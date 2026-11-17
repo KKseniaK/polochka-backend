@@ -42,3 +42,8 @@ data class RecipeStepResponse(
 data class MissingToShoppingResponse(
     val addedCount: Int,
 )
+
+@Serializable
+data class FavoriteRecipeRequest(
+    val isFavorite: Boolean,
+)

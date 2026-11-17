@@ -184,6 +184,7 @@ class ShoppingRepository(
         if (item[ShoppingItemsTable.createdByUserId] == userId) return null
 
         val state = when {
+            desiredChecked == false -> "foreign_uncheck_forbidden"
             item[ShoppingItemsTable.status] == STATUS_DELETED -> "deleted_by_owner"
             item[ShoppingItemsTable.boughtByUserId] == userId && desiredChecked == true -> "bought_by_you"
             item[ShoppingItemsTable.status] == STATUS_BOUGHT && item[ShoppingItemsTable.boughtByUserId] != userId -> "bought_by_owner"

@@ -1,0 +1,1121 @@
+openapi: 3.0.3
+info:
+  title: Polochka REST API
+  version: 0.1.0
+  description: >
+    OpenAPI-спецификация текущего MVP backend приложения Polochka.
+    API используется Android-клиентом для авторизации, онбординга, профиля,
+    семьи, хранилища, списка покупок, рецептов и аналитики.
+servers:
+  - url: http://127.0.0.1:8080
+    description: Local backend
+  - url: http://10.0.2.2:8080
+    description: Android emulator access to local backend
+
+tags:
+  - name: Auth
+  - name: Profile
+  - name: Onboarding
+  - name: Family
+  - name: Storage
+  - name: Shopping
+  - name: Recipes
+  - name: Analytics
+
+security:
+  - bearerAuth: []
+
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '200':
+          description: User registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Login user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: User authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current authenticated user
+      responses:
+        '200':
+          description: Current user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /me/profile:
+    get:
+      tags: [Profile]
+      summary: Get current user profile
+      responses:
+        '200':
+          description: Current profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Profile]
+      summary: Update current user profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProfileRequest'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /me/onboarding:
+    get:
+      tags: [Onboarding]
+      summary: Get onboarding state
+      responses:
+        '200':
+          description: Onboarding state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingStateResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    put:
+      tags: [Onboarding]
+      summary: Complete or update onboarding preferences
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CompleteOnboardingRequest'
+      responses:
+        '200':
+          description: Saved onboarding state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OnboardingStateResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /family:
+    get:
+      tags: [Family]
+      summary: Get current user's family
+      responses:
+        '200':
+          description: Family with members
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /family/members/{memberId}:
+    delete:
+      tags: [Family]
+      summary: Remove family member
+      parameters:
+        - $ref: '#/components/parameters/MemberId'
+      responses:
+        '204':
+          description: Member removed
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /family/invitations:
+    post:
+      tags: [Family]
+      summary: Create family invitation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteFamilyMemberRequest'
+      responses:
+        '200':
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteFamilyMemberResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+
+  /storage/products:
+    get:
+      tags: [Storage]
+      summary: Get active and written-off storage products
+      responses:
+        '200':
+          description: Family storage products
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StorageProductResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Storage]
+      summary: Add product to storage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStorageProductRequest'
+      responses:
+        '200':
+          description: Created storage product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageProductResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /storage/products/{productId}/write-off:
+    post:
+      tags: [Storage]
+      summary: Write off storage product
+      parameters:
+        - $ref: '#/components/parameters/ProductId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WriteOffStorageProductRequest'
+      responses:
+        '200':
+          description: Created storage event
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageEventResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /storage/catalog/search:
+    get:
+      tags: [Storage]
+      summary: Search product catalog suggestions
+      parameters:
+        - name: query
+          in: query
+          required: false
+          schema:
+            type: string
+          example: мол
+      responses:
+        '200':
+          description: Catalog suggestions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CatalogSuggestionResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /shopping/items:
+    get:
+      tags: [Shopping]
+      summary: Get family shopping items
+      responses:
+        '200':
+          description: Shopping items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShoppingItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Shopping]
+      summary: Add shopping item
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateShoppingItemRequest'
+      responses:
+        '200':
+          description: Created shopping item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShoppingItemResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /shopping/items/{itemId}:
+    patch:
+      tags: [Shopping]
+      summary: Mark shopping item checked or unchecked
+      parameters:
+        - $ref: '#/components/parameters/ItemId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateShoppingItemRequest'
+      responses:
+        '200':
+          description: Updated shopping item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShoppingItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Shopping item conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShoppingConflictResponse'
+    delete:
+      tags: [Shopping]
+      summary: Delete shopping item
+      parameters:
+        - $ref: '#/components/parameters/ItemId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeleteShoppingItemRequest'
+      responses:
+        '200':
+          description: Deleted or changed shopping item
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShoppingItemResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Shopping item conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShoppingConflictResponse'
+
+  /shopping/move-to-storage:
+    post:
+      tags: [Shopping]
+      summary: Move selected bought shopping items to storage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MoveShoppingToStorageRequest'
+      responses:
+        '200':
+          description: Storage events created for moved items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StorageEventResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /shopping/history:
+    get:
+      tags: [Shopping]
+      summary: Get family shopping history
+      responses:
+        '200':
+          description: Shopping history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ShoppingHistoryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /recipes:
+    get:
+      tags: [Recipes]
+      summary: Get global recipes with availability for current family storage
+      responses:
+        '200':
+          description: Recipes
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RecipeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /recipes/{recipeId}:
+    get:
+      tags: [Recipes]
+      summary: Get recipe details
+      parameters:
+        - $ref: '#/components/parameters/RecipeId'
+      responses:
+        '200':
+          description: Recipe details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /recipes/{recipeId}/missing-to-shopping:
+    post:
+      tags: [Recipes]
+      summary: Add missing recipe ingredients to shopping list
+      parameters:
+        - $ref: '#/components/parameters/RecipeId'
+      responses:
+        '200':
+          description: Missing ingredients added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MissingToShoppingResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /recipes/{recipeId}/favorite:
+    post:
+      tags: [Recipes]
+      summary: Mark recipe as favorite or remove it from favorites
+      parameters:
+        - $ref: '#/components/parameters/RecipeId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FavoriteRecipeRequest'
+      responses:
+        '200':
+          description: Updated recipe
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecipeResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /analytics/summary:
+    get:
+      tags: [Analytics]
+      summary: Get monthly analytics summary
+      parameters:
+        - name: month
+          in: query
+          required: false
+          description: Month in YYYY-MM format. If omitted, current month is used.
+          schema:
+            type: string
+            pattern: '^\d{4}-\d{2}$'
+          example: '2026-05'
+      responses:
+        '200':
+          description: Monthly analytics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsSummaryResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: UUID
+
+  parameters:
+    ProductId:
+      name: productId
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    ItemId:
+      name: itemId
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    RecipeId:
+      name: recipeId
+      in: path
+      required: true
+      schema:
+        type: integer
+      example: 1
+    MemberId:
+      name: memberId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+  responses:
+    BadRequest:
+      description: Bad request
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Missing or invalid bearer token
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: Forbidden
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Resource conflict
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+      example:
+        message: Invalid token
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+      example:
+        email: test@polochka.local
+        password: password
+
+    RegisterRequest:
+      type: object
+      required: [email, password, displayName]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+          minLength: 6
+        displayName:
+          type: string
+      example:
+        email: nina@example.com
+        password: password
+        displayName: Nina
+
+    AuthResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+          description: In-memory bearer token. User logs in again after backend restart.
+        user:
+          $ref: '#/components/schemas/UserResponse'
+
+    UserResponse:
+      type: object
+      required: [id, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+          nullable: true
+
+    ProfileResponse:
+      type: object
+      required: [id, email]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+        displayName:
+          type: string
+          nullable: true
+        familyId:
+          type: string
+          format: uuid
+          nullable: true
+
+    UpdateProfileRequest:
+      type: object
+      required: [displayName, email]
+      properties:
+        displayName:
+          type: string
+        email:
+          type: string
+          format: email
+
+    CompleteOnboardingRequest:
+      type: object
+      required: [likedTagIds, restrictedTagIds]
+      properties:
+        likedTagIds:
+          type: array
+          items:
+            type: string
+          example: [milk, cheese]
+        restrictedTagIds:
+          type: array
+          items:
+            type: string
+          example: [gluten_free]
+        filterMode:
+          type: string
+          default: warn
+          example: warn
+
+    OnboardingStateResponse:
+      allOf:
+        - $ref: '#/components/schemas/CompleteOnboardingRequest'
+        - type: object
+          required: [completedOnboarding]
+          properties:
+            completedOnboarding:
+              type: boolean
+
+    FamilyResponse:
+      type: object
+      required: [id, name, members]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/FamilyMemberResponse'
+
+    FamilyMemberResponse:
+      type: object
+      required: [id, name, email, role, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          example: owner
+        status:
+          type: string
+          example: active
+        isCurrentUser:
+          type: boolean
+          default: false
+
+    InviteFamilyMemberRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+
+    InviteFamilyMemberResponse:
+      type: object
+      required: [inviteLink, member]
+      properties:
+        inviteLink:
+          type: string
+        member:
+          $ref: '#/components/schemas/FamilyMemberResponse'
+
+    StorageProductResponse:
+      type: object
+      required: [id, name, amount, tagIds, addedAtMillis, isWrittenOff]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        amount:
+          type: string
+          example: 2 шт.
+        tagIds:
+          type: array
+          items:
+            type: string
+        imageKey:
+          type: string
+          nullable: true
+        addedAtMillis:
+          type: integer
+          format: int64
+        expirationAtMillis:
+          type: integer
+          format: int64
+          nullable: true
+        isWrittenOff:
+          type: boolean
+
+    CreateStorageProductRequest:
+      type: object
+      required: [name, amount, tagIds]
+      properties:
+        name:
+          type: string
+        amount:
+          type: string
+          example: 2 шт.
+        tagIds:
+          type: array
+          items:
+            type: string
+        expirationAtMillis:
+          type: integer
+          format: int64
+          nullable: true
+
+    WriteOffStorageProductRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+          example: spoiled
+
+    StorageEventResponse:
+      type: object
+      required: [productId, eventType, happenedAtMillis, reason]
+      properties:
+        productId:
+          type: integer
+        eventType:
+          type: string
+          example: discarded
+        happenedAtMillis:
+          type: integer
+          format: int64
+        reason:
+          type: string
+        userId:
+          type: string
+          nullable: true
+        userName:
+          type: string
+          nullable: true
+        productName:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        quantity:
+          type: integer
+          default: 1
+        estimatedPriceRub:
+          type: integer
+          default: 0
+
+    CatalogSuggestionResponse:
+      type: object
+      required: [id, name, tagIds, source]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        tagIds:
+          type: array
+          items:
+            type: string
+        imageKey:
+          type: string
+          nullable: true
+        source:
+          type: string
+          enum: [global, family]
+
+    ShoppingItemResponse:
+      type: object
+      required: [id, title, isChecked, version, createdByUserId, createdByUserName, familyActionState]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        isChecked:
+          type: boolean
+        version:
+          type: integer
+        createdByUserId:
+          type: string
+          format: uuid
+        createdByUserName:
+          type: string
+        familyActionState:
+          type: string
+          example: mine
+
+    CreateShoppingItemRequest:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+
+    UpdateShoppingItemRequest:
+      type: object
+      required: [isChecked, version]
+      properties:
+        isChecked:
+          type: boolean
+        version:
+          type: integer
+
+    DeleteShoppingItemRequest:
+      type: object
+      required: [reason, version]
+      properties:
+        reason:
+          type: string
+          example: not_needed
+        version:
+          type: integer
+
+    MoveShoppingToStorageRequest:
+      type: object
+      required: [itemIds]
+      properties:
+        itemIds:
+          type: array
+          items:
+            type: integer
+
+    ShoppingHistoryResponse:
+      type: object
+      required: [id, date, items]
+      properties:
+        id:
+          type: integer
+        date:
+          type: string
+        items:
+          type: array
+          items:
+            type: string
+
+    ShoppingConflictResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          example: bought_by_owner
+        message:
+          type: string
+        item:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/ShoppingItemResponse'
+
+    RecipeResponse:
+      type: object
+      required: [id, title, status, canCook, tagIds, missingCount, hasStorageProducts, hasPreferenceConflict]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        time:
+          type: string
+          nullable: true
+        category:
+          type: string
+          nullable: true
+        imageKey:
+          type: string
+          nullable: true
+        status:
+          type: string
+        canCook:
+          type: boolean
+        tagIds:
+          type: array
+          items:
+            type: string
+        ingredients:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeIngredientResponse'
+        steps:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecipeStepResponse'
+        isFavorite:
+          type: boolean
+          default: false
+        missingCount:
+          type: integer
+        hasStorageProducts:
+          type: boolean
+        hasPreferenceConflict:
+          type: boolean
+
+    RecipeIngredientResponse:
+      type: object
+      required: [id, name, amount, kind, isAvailable, isRequiredForAvailability]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        amount:
+          type: string
+        kind:
+          type: string
+          enum: [product, spice, pantry, optional]
+        isAvailable:
+          type: boolean
+        isRequiredForAvailability:
+          type: boolean
+
+    RecipeStepResponse:
+      type: object
+      required: [id, stepNumber, text]
+      properties:
+        id:
+          type: string
+        stepNumber:
+          type: integer
+        text:
+          type: string
+
+    MissingToShoppingResponse:
+      type: object
+      required: [addedCount]
+      properties:
+        addedCount:
+          type: integer
+
+    FavoriteRecipeRequest:
+      type: object
+      required: [isFavorite]
+      properties:
+        isFavorite:
+          type: boolean
+
+    AnalyticsSummaryResponse:
+      type: object
+      required: [month, boughtProductsCount, savedMoneyRub, percentChart, countChart, insights]
+      properties:
+        month:
+          type: string
+          example: '2026-05'
+        boughtProductsCount:
+          type: integer
+        savedMoneyRub:
+          type: integer
+        percentChart:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsMetricResponse'
+        countChart:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnalyticsMetricResponse'
+        insights:
+          $ref: '#/components/schemas/AnalyticsInsightsResponse'
+
+    AnalyticsMetricResponse:
+      type: object
+      required: [key, label, value]
+      properties:
+        key:
+          type: string
+        label:
+          type: string
+        value:
+          type: integer
+
+    AnalyticsInsightsResponse:
+      type: object
+      required: [oftenBought, favoriteCategory, familyFavoriteCategory, oftenSpoiled, purchaseChampion]
+      properties:
+        oftenBought:
+          $ref: '#/components/schemas/AnalyticsInsightResponse'
+        favoriteCategory:
+          $ref: '#/components/schemas/AnalyticsInsightResponse'
+        familyFavoriteCategory:
+          $ref: '#/components/schemas/AnalyticsInsightResponse'
+        oftenSpoiled:
+          $ref: '#/components/schemas/AnalyticsInsightResponse'
+        purchaseChampion:
+          $ref: '#/components/schemas/AnalyticsChampionResponse'
+
+    AnalyticsInsightResponse:
+      type: object
+      required: [title, description, iconKey]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        iconKey:
+          type: string
+
+    AnalyticsChampionResponse:
+      type: object
+      required: [userId, displayName, purchasesCount]
+      properties:
+        userId:
+          type: string
+        displayName:
+          type: string
+        purchasesCount:
+          type: integer

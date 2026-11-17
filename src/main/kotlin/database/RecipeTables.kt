@@ -49,3 +49,11 @@ object RecipeStepsTable : Table("recipe_steps") {
 
     override val primaryKey = PrimaryKey(id)
 }
+
+object FavoriteRecipesTable : Table("favorite_recipes") {
+    val id = uuid("id")
+    val userId = uuid("user_id").references(UsersTable.id)
+    val recipeId = uuid("recipe_id").references(RecipesTable.id)
+
+    override val primaryKey = PrimaryKey(id)
+}

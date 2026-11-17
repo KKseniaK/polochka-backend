@@ -1,6 +1,7 @@
 package com.hse.recipes
 
 import com.hse.database.CatalogItemsTable
+import com.hse.database.FavoriteRecipesTable
 import com.hse.database.MembershipsTable
 import com.hse.database.NameItemsTable
 import com.hse.database.RecipeIngredientsTable
@@ -17,6 +18,7 @@ import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.and
+import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -50,7 +52,8 @@ class RecipeRepository {
                 .where { (RecipesTable.publicId eq publicId) and (RecipesTable.scope eq "global") }
                 .firstOrNull()
                 ?: return@transaction null
-            recipe.toResponse(context, includeDetails = true)
+            val updatedContext = context.copy(favoriteRecipeIds = getFavoriteRecipeIds(userId))
+            recipe.toResponse(updatedContext, includeDetails = true)
         }
 
     fun addMissingToShopping(userId: UUID, publicId: Int): MissingToShoppingResponse? =
@@ -94,6 +97,39 @@ class RecipeRepository {
             MissingToShoppingResponse(addedCount = ingredientsToAdd.size)
         }
 
+    fun setFavorite(userId: UUID, publicId: Int, isFavorite: Boolean): RecipeResponse? =
+        transaction {
+            val familyId = findFamilyId(userId) ?: return@transaction null
+            val context = buildAvailabilityContext(userId, familyId)
+            val recipe = RecipesTable
+                .selectAll()
+                .where { (RecipesTable.publicId eq publicId) and (RecipesTable.scope eq "global") }
+                .firstOrNull()
+                ?: return@transaction null
+            val recipeId = recipe[RecipesTable.id]
+
+            if (isFavorite) {
+                val alreadyFavorite = FavoriteRecipesTable
+                    .selectAll()
+                    .where { (FavoriteRecipesTable.userId eq userId) and (FavoriteRecipesTable.recipeId eq recipeId) }
+                    .any()
+                if (!alreadyFavorite) {
+                    FavoriteRecipesTable.insert { row ->
+                        row[FavoriteRecipesTable.id] = UUID.randomUUID()
+                        row[FavoriteRecipesTable.userId] = userId
+                        row[FavoriteRecipesTable.recipeId] = recipeId
+                    }
+                }
+            } else {
+                FavoriteRecipesTable.deleteWhere {
+                    (FavoriteRecipesTable.userId eq userId) and (FavoriteRecipesTable.recipeId eq recipeId)
+                }
+            }
+
+            val updatedContext = context.copy(favoriteRecipeIds = getFavoriteRecipeIds(userId))
+            recipe.toResponse(updatedContext, includeDetails = true)
+        }
+
     private fun ResultRow.toResponse(context: AvailabilityContext, includeDetails: Boolean): RecipeResponse {
         val recipeId = this[RecipesTable.id]
         val tagCodes = getTagCodes(recipeId)
@@ -124,6 +160,7 @@ class RecipeRepository {
             missingCount = missingCount,
             hasStorageProducts = context.hasStorageProducts,
             hasPreferenceConflict = hasConflict,
+            isFavorite = recipeId in context.favoriteRecipeIds,
         )
     }
 
@@ -215,8 +252,15 @@ class RecipeRepository {
             hasStorageProducts = activeNameIds.isNotEmpty(),
             likedTagCodes = getCodesForTags(likedTagIds),
             restrictedTagCodes = getCodesForTags(restrictedTagIds),
+            favoriteRecipeIds = getFavoriteRecipeIds(userId),
         )
     }
+
+    private fun getFavoriteRecipeIds(userId: UUID): Set<UUID> =
+        FavoriteRecipesTable.selectAll()
+            .where { FavoriteRecipesTable.userId eq userId }
+            .map { it[FavoriteRecipesTable.recipeId] }
+            .toSet()
 
     private fun getCodesForTags(tagIds: List<UUID>): Set<String> {
         if (tagIds.isEmpty()) return emptySet()
@@ -246,6 +290,7 @@ class RecipeRepository {
         val hasStorageProducts: Boolean,
         val likedTagCodes: Set<String>,
         val restrictedTagCodes: Set<String>,
+        val favoriteRecipeIds: Set<UUID>,
     )
 
     private companion object {
