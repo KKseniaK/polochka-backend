@@ -12,6 +12,6 @@ fun ApplicationCall.authenticatedUserId(): UUID? {
 private fun String?.bearerToken(): String? =
     this
         ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
-        ?.substringAfter("Bearer ")
+        ?.substring("Bearer ".length)
         ?.trim()
         ?.takeIf { it.isNotBlank() }
