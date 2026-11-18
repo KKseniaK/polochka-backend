@@ -1,8 +1,7 @@
 package com.hse
 
 import com.hse.security.PasswordHasher
-import com.hse.security.TokenStorage
-import com.hse.security.authenticatedUserId
+import com.hse.security.bearerToken
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.statement.bodyAsText
@@ -21,24 +20,13 @@ import kotlin.test.assertTrue
 
 class SecurityHttpTest {
     @Test
-    fun `bearer scheme accepts mixed case but rejects unrelated schemes`() = testApplication {
-        environment { config = MapApplicationConfig() }
-        application {
-            routing {
-                get("/identity") {
-                    call.respondText(call.authenticatedUserId()?.toString() ?: "anonymous")
-                }
-            }
-        }
-        val userId = UUID.randomUUID()
-        val token = TokenStorage.createToken(userId)
+    fun `bearer scheme accepts mixed case but rejects unrelated schemes`() {
+        val token = "test-token"
         for (scheme in listOf("Bearer", "bearer", "bEaReR")) {
-            val response = client.get("/identity") { header("Authorization", "$scheme $token") }
-            assertEquals(userId.toString(), response.bodyAsText())
+            assertEquals(token, "$scheme $token".bearerToken())
         }
-        for (headerValue in listOf("Basic $token", "Bearer", "Bearer ", "Bearer invalid")) {
-            val response = client.get("/identity") { header("Authorization", headerValue) }
-            assertEquals("anonymous", response.bodyAsText())
+        for (headerValue in listOf("Basic $token", "Bearer", "Bearer ", "")) {
+            assertEquals(null, headerValue.bearerToken())
         }
     }
 

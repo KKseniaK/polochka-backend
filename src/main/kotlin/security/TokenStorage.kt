@@ -1,17 +1,20 @@
 package com.hse.security
 
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
+import java.time.Duration
 
 object TokenStorage {
-    private val userIdsByToken = ConcurrentHashMap<String, UUID>()
+    @Volatile
+    private var repository = SessionRepository()
 
-    // MVP storage: tokens live only until the backend process restarts.
-    fun createToken(userId: UUID): String {
-        val token = UUID.randomUUID().toString()
-        userIdsByToken[token] = userId
-        return token
+    fun configure(lifetimeDays: Long) {
+        require(lifetimeDays in 1..365) { "Session lifetime must be between 1 and 365 days" }
+        repository = SessionRepository(lifetime = Duration.ofDays(lifetimeDays))
     }
 
-    fun findUserId(token: String): UUID? = userIdsByToken[token]
+    fun createToken(userId: UUID): String = repository.createToken(userId)
+
+    fun findUserId(token: String): UUID? = repository.findUserId(token)
+
+    fun revokeToken(token: String) = repository.revokeToken(token)
 }

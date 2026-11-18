@@ -9,7 +9,7 @@ fun ApplicationCall.authenticatedUserId(): UUID? {
     return TokenStorage.findUserId(token)
 }
 
-private fun String?.bearerToken(): String? =
+internal fun String?.bearerToken(): String? =
     this
         ?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }
         ?.substring("Bearer ".length)

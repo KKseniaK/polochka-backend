@@ -26,6 +26,17 @@ security:
   - bearerAuth: []
 
 paths:
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current session
+      description: Repeated logout for an already revoked token is successful. Other sessions remain active.
+      responses:
+        '204':
+          description: Current session revoked or already absent
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
   /auth/register:
     post:
       tags: [Auth]
@@ -48,6 +59,8 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '409':
           $ref: '#/components/responses/Conflict'
+        '429':
+          description: Too many registration attempts. Retry-After contains seconds until retry.
 
   /auth/login:
     post:
@@ -69,6 +82,8 @@ paths:
                 $ref: '#/components/schemas/AuthResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: Too many login attempts. Retry-After contains seconds until retry.
 
   /auth/me:
     get:
@@ -533,7 +548,7 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      bearerFormat: UUID
+      bearerFormat: opaque base64url token
 
   parameters:
     ProductId:
@@ -614,9 +629,12 @@ components:
         email:
           type: string
           format: email
+          maxLength: 254
         password:
           type: string
           format: password
+          maxLength: 72
+          description: Maximum 72 UTF-8 bytes, no NUL. Legacy short passwords remain valid for login.
       example:
         email: test@polochka.local
         password: password
@@ -628,15 +646,21 @@ components:
         email:
           type: string
           format: email
+          maxLength: 254
+          description: Ordinary unquoted ASCII email, trimmed and lowercased independently of server locale.
         password:
           type: string
           format: password
-          minLength: 6
+          minLength: 15
+          maxLength: 72
+          description: At least 15 Unicode code points, at most 72 UTF-8 bytes. Spaces allowed; all-whitespace, NUL and malformed surrogate sequences rejected.
         displayName:
           type: string
+          minLength: 1
+          maxLength: 80
       example:
         email: nina@example.com
-        password: password
+        password: a long example phrase
         displayName: Nina
 
     AuthResponse:
@@ -645,7 +669,7 @@ components:
       properties:
         token:
           type: string
-          description: In-memory bearer token. User logs in again after backend restart.
+          description: Opaque bearer token. Only its hash is stored in PostgreSQL. Sessions survive backend restart and expire after the configured lifetime (30 days by default).
         user:
           $ref: '#/components/schemas/UserResponse'
 
