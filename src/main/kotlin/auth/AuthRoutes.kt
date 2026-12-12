@@ -1,9 +1,10 @@
 package com.hse.auth
 
+import com.hse.security.sessionProtected
 import com.hse.auth.ApiError
 import com.hse.security.PasswordHasher
 import com.hse.security.TokenStorage
-import com.hse.security.authenticatedUserId
+import com.hse.security.sessionUserId
 import com.hse.security.bearerToken
 import com.hse.security.AuthAttemptLimit
 import com.hse.security.AuthRateLimiter
@@ -74,16 +75,18 @@ fun Route.authRoutes(
             else call.respond(response)
         }
 
-        get("/me") {
-            val userId = call.authenticatedUserId()
-            val user = userId?.let(repository::findUserById)
+        sessionProtected {
+            get("/me") {
+                val userId = call.sessionUserId()
+                val user = userId.let(repository::findUserById)
 
-            if (user == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
-                return@get
+                if (user == null) {
+                    call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
+                    return@get
+                }
+
+                call.respond(user.toResponse())
             }
-
-            call.respond(user.toResponse())
         }
 
         post("/logout") {

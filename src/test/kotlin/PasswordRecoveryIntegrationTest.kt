@@ -206,7 +206,10 @@ class PasswordRecoveryIntegrationTest {
                 contentType(ContentType.Application.Json); setBody("""{"email":"$email"}""")
             }
             assertEquals(if (index < 3) HttpStatusCode.ServiceUnavailable else HttpStatusCode.TooManyRequests, response.status)
-            if (index == 3) assertNotNull(response.headers["Retry-After"])
+            if (index == 3) {
+                assertTrue(response.headers["Retry-After"]!!.toLong() in 1..900)
+                assertTrue(response.bodyAsText().contains("\"code\":\"too_many_attempts_try_again_later\""))
+            }
         }
     }
 

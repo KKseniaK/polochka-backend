@@ -1,13 +1,11 @@
 package com.hse.security
 
-import io.ktor.http.HttpHeaders
 import io.ktor.server.application.ApplicationCall
 import java.util.UUID
+import io.ktor.server.auth.principal
 
-fun ApplicationCall.authenticatedUserId(): UUID? {
-    val token = request.headers[HttpHeaders.Authorization].bearerToken() ?: return null
-    return TokenStorage.findUserId(token)
-}
+fun ApplicationCall.sessionUserId(): UUID =
+    requireNotNull(principal<SessionPrincipal>()) { "Route must be registered inside sessionProtected" }.userId
 
 internal fun String?.bearerToken(): String? =
     this

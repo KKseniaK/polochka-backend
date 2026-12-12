@@ -8,6 +8,7 @@ import com.hse.security.AuthAttemptLimit
 import com.hse.security.AuthRateLimiter
 import com.hse.security.PasswordHasher
 import io.ktor.client.request.post
+import io.ktor.client.statement.bodyAsText
 import io.ktor.client.request.header
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -75,7 +76,10 @@ class AuthHardeningIntegrationTest {
                 setBody(buildJsonObject { put("email", if (attempt % 2 == 0) email else email.uppercase()); put("password", "wrong-password") }.toString())
             }
             assertEquals(if (attempt < 10) HttpStatusCode.Unauthorized else HttpStatusCode.TooManyRequests, response.status)
-            if (attempt == 10) assertTrue(response.headers["Retry-After"]!!.toLong() in 1..900)
+            if (attempt == 10) {
+                assertTrue(response.headers["Retry-After"]!!.toLong() in 1..900)
+                assertTrue(response.bodyAsText().contains("\"code\":\"too_many_attempts_try_again_later\""))
+            }
         }
     }
 

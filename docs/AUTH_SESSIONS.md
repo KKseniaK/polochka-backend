@@ -37,3 +37,12 @@ Source admission happens before reading the DTO, and email admission before pass
 Peer identity uses request.local.remoteHost. Untrusted X-Forwarded-For headers are ignored. Before placing the application behind a reverse proxy, configure trusted proxy boundaries deliberately; otherwise users behind that proxy share its source bucket. Limits are currently code defaults, not an adaptive anti-abuse system. An attacker knowing an email can temporarily exhaust its login quota; account recovery must remain independently available when it is implemented. No permanent account lockout is introduced.
 
 Recovery now has independent persistent source/email/token limits documented in PASSWORD_RECOVERY.md. Verification and invitation rate limits are still pending their actual routes. Merely reserving policies does not protect an unimplemented flow. Tests exercise bad credentials, legacy login, Retry-After, persistence across limiter recreation, expiry and concurrent attempts against temporary PostgreSQL.
+
+
+## Shared session boundary
+
+Protected routes must be registered inside `sessionProtected { ... }`. The Ktor Authentication provider validates the bearer token against persistent sessions before the handler receives a request body. Missing, invalid, expired or revoked sessions return the common JSON error `401 invalid_token`. `call.sessionUserId()` reads the validated principal and does not query the session again; calling it outside the protected group fails instead of trusting a supplied token.
+
+Profile, onboarding, family, storage, shopping, recipes, analytics, account management and authenticated email operations use this boundary. Family membership, ownership, entity access and password confirmation remain separate checks. Public registration/login, password recovery, one-time email confirmation and browser mail pages remain accessible without a session. Logout intentionally remains idempotent and only revokes the supplied token, including an already revoked token.
+
+When adding protected endpoints, place them inside a protected group; unrelated routes are not automatically protected. SessionRoutingIntegrationTest verifies a handler with no session lookup, the principal, invalid/expired/revoked tokens, the protected route groups and public mail pages. Existing access tests cover family boundaries and ownership.
