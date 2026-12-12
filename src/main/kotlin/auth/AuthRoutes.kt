@@ -1,5 +1,6 @@
 package com.hse.auth
 
+import com.hse.auth.ApiError
 import com.hse.security.PasswordHasher
 import com.hse.security.TokenStorage
 import com.hse.security.authenticatedUserId
@@ -19,6 +20,7 @@ import io.ktor.server.routing.route
 fun Route.authRoutes(
     repository: AuthRepository = AuthRepository(),
     limiter: AuthRateLimiter = AuthRateLimiter(),
+    verification: EmailVerificationService? = null,
 ) {
     route("/auth") {
         post("/register") {
@@ -29,15 +31,22 @@ fun Route.authRoutes(
 
             if (!CredentialPolicy.isValidEmail(email) || !CredentialPolicy.isValidNewPassword(request.password) ||
                 !CredentialPolicy.isValidDisplayName(displayName)) {
-                call.respond(HttpStatusCode.BadRequest, ErrorResponse("Check email and password"))
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse(ApiError.CHECK_EMAIL_AND_PASSWORD))
                 return@post
             }
             if (!call.allowAuthAttempt(limiter, "register-email", email, AuthRateLimiter.REGISTER_EMAIL)) return@post
 
             when (val result = repository.createUser(email, displayName, PasswordHasher.hash(request.password))) {
-                is CreateUserResult.Created -> call.respond(result.user.toAuthResponse())
+                is CreateUserResult.Created -> {
+                    val response = result.user.toAuthResponse(repository)
+                    if (response == null) call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.CREDENTIALS_CHANGED_SIGN_IN_AGAIN))
+                    else {
+                        verification?.request(result.user)
+                        call.respond(response)
+                    }
+                }
                 CreateUserResult.EmailAlreadyExists -> {
-                    call.respond(HttpStatusCode.Conflict, ErrorResponse("User with this email already exists"))
+                    call.respond(HttpStatusCode.Conflict, ErrorResponse(ApiError.USER_WITH_THIS_EMAIL_ALREADY_EXISTS))
                 }
             }
         }
@@ -47,7 +56,7 @@ fun Route.authRoutes(
             val request = call.receive<LoginRequest>()
             val email = CredentialPolicy.normalizeEmail(request.email)
             if (!CredentialPolicy.isValidEmail(email) || !CredentialPolicy.isSupportedPassword(request.password)) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid email or password"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_EMAIL_OR_PASSWORD))
                 return@post
             }
             if (!call.allowAuthAttempt(limiter, "login-email", email, AuthRateLimiter.LOGIN_EMAIL)) return@post
@@ -56,11 +65,13 @@ fun Route.authRoutes(
             // A dummy BCrypt check avoids the fast path for a valid but unknown address.
             val matches = PasswordHasher.matches(request.password, user?.passwordHash ?: DUMMY_PASSWORD_HASH)
             if (user == null || !matches) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid email or password"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_EMAIL_OR_PASSWORD))
                 return@post
             }
 
-            call.respond(user.toAuthResponse())
+            val response = user.toAuthResponse(repository)
+            if (response == null) call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_EMAIL_OR_PASSWORD))
+            else call.respond(response)
         }
 
         get("/me") {
@@ -68,7 +79,7 @@ fun Route.authRoutes(
             val user = userId?.let(repository::findUserById)
 
             if (user == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 return@get
             }
 
@@ -78,7 +89,7 @@ fun Route.authRoutes(
         post("/logout") {
             val token = call.request.headers[HttpHeaders.Authorization].bearerToken()
             if (token == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 return@post
             }
             TokenStorage.revokeToken(token)
@@ -95,21 +106,24 @@ internal suspend fun ApplicationCall.allowAuthAttempt(
 ): Boolean {
     val retry = limiter.retryAfterSeconds(scope, identity, limit) ?: return true
     response.headers.append(HttpHeaders.RetryAfter, retry.toString())
-    respond(HttpStatusCode.TooManyRequests, ErrorResponse("Too many attempts. Try again later."))
+    respond(HttpStatusCode.TooManyRequests, ErrorResponse(ApiError.TOO_MANY_ATTEMPTS_TRY_AGAIN_LATER))
     return false
 }
 
 private val DUMMY_PASSWORD_HASH = PasswordHasher.hash("unused-dummy-password-check")
 
-private fun UserRecord.toAuthResponse(): AuthResponse =
-    AuthResponse(
-        token = TokenStorage.createToken(id),
+private fun UserRecord.toAuthResponse(repository: AuthRepository): AuthResponse? {
+    val token = repository.issueSessionIfPasswordUnchanged(this) ?: return null
+    return AuthResponse(
+        token = token,
         user = toResponse(),
     )
+}
 
 private fun UserRecord.toResponse(): UserResponse =
     UserResponse(
         id = id.toString(),
         email = email,
         displayName = displayName,
+        emailVerified = emailVerified,
     )

@@ -1,5 +1,6 @@
 package com.hse.onboarding
 
+import com.hse.database.UsersTable
 import com.hse.database.TagsTable
 import com.hse.database.UserPreferencesTable
 import com.hse.database.UserProfilesTable
@@ -23,6 +24,8 @@ class OnboardingRepository {
 
     fun completeOnboarding(userId: UUID, request: CompleteOnboardingRequest): SaveOnboardingResult =
         transaction {
+            val user = UsersTable.selectAll().where { UsersTable.id eq userId }.forUpdate().firstOrNull()
+            if (user == null || user[UsersTable.deactivatedAt] != null) return@transaction SaveOnboardingResult.AccountUnavailable
             val likedCodes = request.likedTagIds.normalized()
             val restrictedCodes = request.restrictedTagIds.normalized()
             val requestedCodes = (likedCodes + restrictedCodes).toSet()
@@ -139,6 +142,7 @@ class OnboardingRepository {
 }
 
 sealed interface SaveOnboardingResult {
+    data object AccountUnavailable : SaveOnboardingResult
     data class Saved(val state: OnboardingStateResponse) : SaveOnboardingResult
     data class UnknownTags(val tagIds: List<String>) : SaveOnboardingResult
 }

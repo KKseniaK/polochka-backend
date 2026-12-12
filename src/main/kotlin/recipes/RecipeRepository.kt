@@ -1,5 +1,6 @@
 package com.hse.recipes
 
+import com.hse.i18n.ServiceText
 import com.hse.database.CatalogItemsTable
 import com.hse.database.FavoriteRecipesTable
 import com.hse.database.MembershipsTable
@@ -144,14 +145,14 @@ class RecipeRepository {
             id = this[RecipesTable.publicId].toString(),
             title = this[RecipesTable.title],
             description = this[RecipesTable.description],
-            time = this[RecipesTable.cookingTimeMinutes]?.let { "$it мин" },
-            category = tagCodes.firstOrNull() ?: "рецепт",
+            time = this[RecipesTable.cookingTimeMinutes]?.let { ServiceText.text("duration.minutes", it) },
+            category = tagCodes.firstOrNull() ?: "recipe",
             imageKey = this[RecipesTable.imageKey],
             status = when {
-                canCook -> "все ингредиенты в наличии"
-                missingCount == 1 -> "не хватает 1 ингредиента"
-                missingCount in 2..4 -> "не хватает $missingCount ингредиента"
-                else -> "не хватает $missingCount ингредиентов"
+                canCook -> ServiceText.text("recipe.available")
+                missingCount == 1 -> ServiceText.text("recipe.missing.one")
+                missingCount in 2..4 -> ServiceText.text("recipe.missing.few", missingCount)
+                else -> ServiceText.text("recipe.missing.many", missingCount)
             },
             canCook = canCook,
             tagIds = tagCodes,
@@ -177,7 +178,7 @@ class RecipeRepository {
                 RecipeIngredientResponse(
                     id = row[RecipeIngredientsTable.id].toString(),
                     name = if (catalogItemId == null) {
-                        row[RecipeIngredientsTable.note] ?: "Ингредиент"
+                        row[RecipeIngredientsTable.note] ?: ServiceText.text("recipe.ingredient")
                     } else {
                         row[CatalogItemsTable.name]
                     },
@@ -273,7 +274,7 @@ class RecipeRepository {
     private fun findFamilyId(userId: UUID): UUID? =
         MembershipsTable.selectAll()
             .where { MembershipsTable.userId eq userId }
-            .firstOrNull()
+            .limit(2).toList().singleOrNull()
             ?.get(MembershipsTable.familyId)
 
     private fun String.normalizeName(): String = trim().lowercase()

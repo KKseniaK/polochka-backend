@@ -18,7 +18,7 @@ Run tools/verify-backend.ps1 from PowerShell with Docker Desktop and Java 21. Te
 
 Protected Android storage uses AES-GCM with a 256-bit Android Keystore key and a fresh IV per write. Existing plaintext preferences are migrated during reading. The session preferences file is excluded from cloud backup and device transfer. Instrumented tests cover storage, migration, corruption, IV uniqueness, restoration and online/offline logout.
 
-Password recovery, cross-family authorization tests and session revocation on password change remain separate unfinished work in block 2. TLS is required before remote deployment.
+Password recovery and session revocation on recovery are implemented for local testing; see [PASSWORD_RECOVERY.md](PASSWORD_RECOVERY.md). Cross-family authorization tests and production mail/link connection remain unfinished work in block 2. TLS is required before remote deployment.
 
 ## Credential rules
 
@@ -36,4 +36,4 @@ Source admission happens before reading the DTO, and email admission before pass
 
 Peer identity uses request.local.remoteHost. Untrusted X-Forwarded-For headers are ignored. Before placing the application behind a reverse proxy, configure trusted proxy boundaries deliberately; otherwise users behind that proxy share its source bucket. Limits are currently code defaults, not an adaptive anti-abuse system. An attacker knowing an email can temporarily exhaust its login quota; account recovery must remain independently available when it is implemented. No permanent account lockout is introduced.
 
-Recovery, verification and invitation rate limits are still pending their actual routes. Merely reserving policies does not protect an unimplemented flow. Tests exercise bad credentials, legacy login, Retry-After, persistence across limiter recreation, expiry and concurrent attempts against temporary PostgreSQL.
+Recovery now has independent persistent source/email/token limits documented in PASSWORD_RECOVERY.md. Verification and invitation rate limits are still pending their actual routes. Merely reserving policies does not protect an unimplemented flow. Tests exercise bad credentials, legacy login, Retry-After, persistence across limiter recreation, expiry and concurrent attempts against temporary PostgreSQL.

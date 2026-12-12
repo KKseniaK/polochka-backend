@@ -26,9 +26,13 @@ data class UserResponse(
     val id: String,
     val email: String,
     val displayName: String?,
+    val emailVerified: Boolean,
 )
 
 @Serializable
 data class ErrorResponse(
     val message: String,
-)
+    val code: String = "request_failed",
+) {
+    constructor(error: ApiError) : this(error.message, error.code)
+}

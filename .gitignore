@@ -3,3 +3,9 @@ build
 .idea
 *.iml
 out
+.local-mail/
+*.eml
+.env
+.env.*
+!.env.example
+.local-tools/

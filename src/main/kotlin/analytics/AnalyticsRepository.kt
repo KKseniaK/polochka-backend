@@ -1,5 +1,6 @@
 package com.hse.analytics
 
+import com.hse.i18n.ServiceText
 import com.hse.database.CatalogItemsTable
 import com.hse.database.MembershipsTable
 import com.hse.database.NameItemsTable
@@ -12,6 +13,7 @@ import java.time.ZoneId
 import java.util.UUID
 import org.jetbrains.exposed.sql.ResultRow
 import org.jetbrains.exposed.sql.SqlExpressionBuilder.eq
+import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
@@ -35,9 +37,9 @@ class AnalyticsRepository {
                 emptyList()
             } else {
                 StockEventsTable.selectAll()
+                    .where { StockEventsTable.stockItemId inList stockItems.keys.toList() }
                     .filter { event ->
-                        event[StockEventsTable.stockItemId] in stockItems.keys &&
-                            event[StockEventsTable.happenedAt].isInMonth(targetMonth)
+                        event[StockEventsTable.happenedAt].isInMonth(targetMonth)
                     }
             }
 
@@ -61,32 +63,32 @@ class AnalyticsRepository {
                 boughtProductsCount = boughtEvents.size,
                 savedMoneyRub = savedCount * DEFAULT_PRODUCT_PRICE_RUB,
                 percentChart = listOf(
-                    AnalyticsMetricResponse("saved", "Спасено", savedCount.percentOf(totalOutcomeCount)),
-                    AnalyticsMetricResponse("spoiled", "Испортилось", spoiledCount.percentOf(totalOutcomeCount)),
-                    AnalyticsMetricResponse("eaten", "Съели", eatenCount.percentOf(totalOutcomeCount)),
+                    AnalyticsMetricResponse("saved", ServiceText.text("metric.saved"), savedCount.percentOf(totalOutcomeCount)),
+                    AnalyticsMetricResponse("spoiled", ServiceText.text("metric.spoiled"), spoiledCount.percentOf(totalOutcomeCount)),
+                    AnalyticsMetricResponse("eaten", ServiceText.text("metric.eaten"), eatenCount.percentOf(totalOutcomeCount)),
                 ),
                 countChart = listOf(
-                    AnalyticsMetricResponse("spoiled", "Испортилось", spoiledCount),
-                    AnalyticsMetricResponse("eaten", "Съели", eatenCount),
-                    AnalyticsMetricResponse("thrownAway", "Выкинули", discardedEvents.count()),
+                    AnalyticsMetricResponse("spoiled", ServiceText.text("metric.spoiled"), spoiledCount),
+                    AnalyticsMetricResponse("eaten", ServiceText.text("metric.eaten"), eatenCount),
+                    AnalyticsMetricResponse("thrownAway", ServiceText.text("metric.thrown_away"), discardedEvents.count()),
                 ),
                 insights = AnalyticsInsightsResponse(
                     oftenBought = shoppingEvents
                         .topByTitle()
-                        .toProductInsight("чаще всего\nпокупали", fallback = "Пока нет"),
+                        .toProductInsight(ServiceText.text("insight.bought"), fallback = ServiceText.text("empty")),
                     favoriteCategory = boughtEvents
                         .map { categoryFor(it[ShoppingHistoryTable.title]) }
                         .topValue()
-                        .toCategoryInsight("ваша любимая\nкатегория"),
+                        .toCategoryInsight(ServiceText.text("insight.category")),
                     familyFavoriteCategory = boughtEvents
                         .filter { it[ShoppingHistoryTable.actorUserId] != userId }
                         .map { categoryFor(it[ShoppingHistoryTable.title]) }
                         .topValue()
-                        .toCategoryInsight("любимая\nкатегория семьи"),
+                        .toCategoryInsight(ServiceText.text("insight.family_category")),
                     oftenSpoiled = discardedEvents
                         .mapNotNull { event -> stockItems[event[StockEventsTable.stockItemId]]?.nameItemName() }
                         .topValue()
-                        .toProductInsight("чаще всего\nпортилось", fallback = "Пока нет"),
+                        .toProductInsight(ServiceText.text("insight.spoiled"), fallback = ServiceText.text("empty")),
                     purchaseChampion = boughtEvents.purchaseChampion(userId),
                 ),
             )
@@ -95,7 +97,7 @@ class AnalyticsRepository {
     private fun findFamilyId(userId: UUID): UUID? =
         MembershipsTable.selectAll()
             .where { MembershipsTable.userId eq userId }
-            .firstOrNull()
+            .limit(2).toList().singleOrNull()
             ?.get(MembershipsTable.familyId)
 
     private fun java.time.Instant.isInMonth(month: YearMonth): Boolean =
@@ -124,7 +126,7 @@ class AnalyticsRepository {
 
     private fun String.toCategoryInsight(description: String): AnalyticsInsightResponse =
         AnalyticsInsightResponse(
-            title = ifBlank { "Пока нет" },
+            title = if (isBlank()) ServiceText.text("empty") else ServiceText.text(this),
             description = description,
             iconKey = iconKeyForCategory(this),
         )
@@ -136,7 +138,7 @@ class AnalyticsRepository {
         val championUserId = champion?.key ?: currentUserId
         return AnalyticsChampionResponse(
             userId = championUserId.toString(),
-            displayName = userName(championUserId).ifBlank { "Вы" },
+            displayName = userName(championUserId).ifBlank { ServiceText.text("user.you") },
             purchasesCount = champion?.value?.size ?: 0,
         )
     }
@@ -155,8 +157,8 @@ class AnalyticsRepository {
             .where { CatalogItemsTable.normalizedName eq normalized }
             .firstOrNull()
             ?.get(CatalogItemsTable.imageKey)
-            ?: return "Другое"
-        return categoryLabel(imageKey)
+            ?: return "category.other"
+        return categoryKey(imageKey)
     }
 
     private fun iconKeyForTitle(title: String): String {
@@ -169,28 +171,28 @@ class AnalyticsRepository {
     }
 
     private fun iconKeyForCategory(category: String): String =
-        when (category.lowercase()) {
-            "молочка" -> "milk"
-            "сыры" -> "cheese"
-            "крупы" -> "grains"
+        when (category) {
+            "category.milk" -> "milk"
+            "category.cheese" -> "cheese"
+            "category.grains" -> "grains"
             else -> "hot"
         }
 
-    private fun categoryLabel(imageKey: String): String =
+    private fun categoryKey(imageKey: String): String =
         when (imageKey) {
-            "milk", "sour_milk" -> "Молочка"
-            "cheese" -> "Сыры"
-            "grains", "pasta", "bakery" -> "Крупы"
-            "vegetables", "fruits", "berries", "greens", "mushrooms" -> "Овощи/фрукты"
-            "meat", "poultry", "fish", "seafood" -> "Белок"
-            else -> "Другое"
+            "milk", "sour_milk" -> "category.milk"
+            "cheese" -> "category.cheese"
+            "grains", "pasta", "bakery" -> "category.grains"
+            "vegetables", "fruits", "berries", "greens", "mushrooms" -> "category.produce"
+            "meat", "poultry", "fish", "seafood" -> "category.protein"
+            else -> "category.other"
         }
 
     private fun userName(userId: UUID): String =
         UsersTable.selectAll()
             .where { UsersTable.id eq userId }
             .firstOrNull()
-            ?.let { it[UsersTable.displayName] ?: it[UsersTable.email].substringBefore("@") }
+            ?.let { if (it[UsersTable.deactivatedAt] != null) com.hse.i18n.ServiceText.text("user.deleted") else it[UsersTable.displayName] ?: it[UsersTable.email].substringBefore("@") }
             .orEmpty()
 
     private companion object {

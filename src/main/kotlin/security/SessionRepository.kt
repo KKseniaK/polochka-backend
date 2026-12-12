@@ -1,6 +1,7 @@
 package com.hse.security
 
 import com.hse.database.SessionsTable
+import com.hse.database.UsersTable
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.time.Clock
@@ -28,6 +29,8 @@ class SessionRepository(
         val token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
         val now = clock.instant()
         transaction {
+            val user = UsersTable.selectAll().where { UsersTable.id eq userId }.forUpdate().firstOrNull()
+            require(user != null && user[UsersTable.deactivatedAt] == null) { "Account is not active" }
             SessionsTable.insert { row ->
                 row[tokenHash] = hashToken(token)
                 row[SessionsTable.userId] = userId
@@ -42,13 +45,11 @@ class SessionRepository(
         // New tokens are 32 random bytes encoded as unpadded base64url.
         if (!TOKEN_FORMAT.matches(token)) return null
         return transaction {
-            SessionsTable.selectAll()
-                .where {
-                    (SessionsTable.tokenHash eq hashToken(token)) and
-                        (SessionsTable.expiresAt greater clock.instant())
-                }
-                .firstOrNull()
-                ?.get(SessionsTable.userId)
+            val id = SessionsTable.selectAll()
+                .where { (SessionsTable.tokenHash eq hashToken(token)) and (SessionsTable.expiresAt greater clock.instant()) }
+                .firstOrNull()?.get(SessionsTable.userId) ?: return@transaction null
+            UsersTable.selectAll().where { (UsersTable.id eq id) and UsersTable.deactivatedAt.isNull() }
+                .firstOrNull()?.get(UsersTable.id)
         }
     }
 

@@ -1,6 +1,8 @@
 package com.hse.database
 
 import org.jetbrains.exposed.sql.Table
+import org.jetbrains.exposed.sql.javatime.timestamp
+import org.jetbrains.exposed.sql.javatime.CurrentTimestamp
 
 object FamiliesTable : Table("families") {
     val id = uuid("id")
@@ -15,6 +17,7 @@ object MembershipsTable : Table("memberships") {
     val userId = uuid("user_id").references(UsersTable.id)
     val familyId = uuid("family_id").references(FamiliesTable.id)
     val role = text("role")
+    val joinedAt = timestamp("joined_at").defaultExpression(CurrentTimestamp)
 
     override val primaryKey = PrimaryKey(id)
 }

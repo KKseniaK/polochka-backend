@@ -71,7 +71,7 @@ class ShoppingRepository(
             }
 
             val nextStatus = if (request.isChecked) STATUS_BOUGHT else STATUS_ACTIVE
-            ShoppingItemsTable.update({ ShoppingItemsTable.id eq item[ShoppingItemsTable.id] }) { row ->
+            ShoppingItemsTable.update({ (ShoppingItemsTable.id eq item[ShoppingItemsTable.id]) and (ShoppingItemsTable.familyId eq familyId) }) { row ->
                 row[ShoppingItemsTable.status] = nextStatus
                 row[ShoppingItemsTable.boughtByUserId] = if (request.isChecked) userId else null
                 row[ShoppingItemsTable.version] = item[ShoppingItemsTable.version] + 1
@@ -94,7 +94,7 @@ class ShoppingRepository(
 
             val reason = request.reason.takeIf { it in setOf(REASON_NOT_NEEDED, REASON_BOUGHT_TO_STORAGE) }
                 ?: REASON_NOT_NEEDED
-            ShoppingItemsTable.update({ ShoppingItemsTable.id eq item[ShoppingItemsTable.id] }) { row ->
+            ShoppingItemsTable.update({ (ShoppingItemsTable.id eq item[ShoppingItemsTable.id]) and (ShoppingItemsTable.familyId eq familyId) }) { row ->
                 row[ShoppingItemsTable.status] = STATUS_DELETED
                 row[ShoppingItemsTable.deletedByUserId] = userId
                 row[ShoppingItemsTable.version] = item[ShoppingItemsTable.version] + 1
@@ -135,7 +135,7 @@ class ShoppingRepository(
                     ),
                 ) ?: return@mapNotNull null
 
-                ShoppingItemsTable.update({ ShoppingItemsTable.id eq item[ShoppingItemsTable.id] }) { row ->
+                ShoppingItemsTable.update({ (ShoppingItemsTable.id eq item[ShoppingItemsTable.id]) and (ShoppingItemsTable.familyId eq familyId) }) { row ->
                     row[ShoppingItemsTable.status] = STATUS_MOVED_TO_STORAGE
                     row[ShoppingItemsTable.version] = item[ShoppingItemsTable.version] + 1
                 }
@@ -166,7 +166,7 @@ class ShoppingRepository(
     private fun findFamilyId(userId: UUID): UUID? =
         MembershipsTable.selectAll()
             .where { MembershipsTable.userId eq userId }
-            .firstOrNull()
+            .limit(2).toList().singleOrNull()
             ?.get(MembershipsTable.familyId)
 
     private fun findFamilyItem(familyId: UUID, publicId: Int): ResultRow? =
@@ -273,7 +273,7 @@ class ShoppingRepository(
         UsersTable.selectAll()
             .where { UsersTable.id eq userId }
             .firstOrNull()
-            ?.let { it[UsersTable.displayName] ?: it[UsersTable.email] }
+            ?.let { if (it[UsersTable.deactivatedAt] != null) com.hse.i18n.ServiceText.text("user.deleted") else it[UsersTable.displayName] ?: it[UsersTable.email] }
             .orEmpty()
 
     sealed class ShoppingUpdateResult {
@@ -298,8 +298,7 @@ class ShoppingRepository(
         const val REASON_CHECKED = "checked"
         const val REASON_NOT_NEEDED = "not_needed"
         const val REASON_BOUGHT_TO_STORAGE = "bought_to_storage"
-        const val DEFAULT_STORAGE_AMOUNT = "1 шт."
-        const val DEFAULT_AMOUNT = "1 шт."
+        const val DEFAULT_STORAGE_AMOUNT = "1"
         val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd.MM.yy")
     }
 }

@@ -1,5 +1,6 @@
 package com.hse.onboarding
 
+import com.hse.auth.ApiError
 import com.hse.auth.ErrorResponse
 import com.hse.security.authenticatedUserId
 import io.ktor.http.HttpStatusCode
@@ -15,7 +16,7 @@ fun Route.onboardingRoutes(repository: OnboardingRepository = OnboardingReposito
         get {
             val userId = call.authenticatedUserId()
             if (userId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 return@get
             }
 
@@ -25,16 +26,17 @@ fun Route.onboardingRoutes(repository: OnboardingRepository = OnboardingReposito
         put {
             val userId = call.authenticatedUserId()
             if (userId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 return@put
             }
 
             when (val result = repository.completeOnboarding(userId, call.receive())) {
+                SaveOnboardingResult.AccountUnavailable -> call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 is SaveOnboardingResult.Saved -> call.respond(result.state)
                 is SaveOnboardingResult.UnknownTags -> {
                     call.respond(
                         HttpStatusCode.BadRequest,
-                        ErrorResponse("Unknown tags: ${result.tagIds.joinToString()}")
+                        ErrorResponse(ApiError.UNKNOWN_TAGS)
                     )
                 }
             }

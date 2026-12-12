@@ -1,5 +1,6 @@
 package com.hse.storage
 
+import com.hse.i18n.ServiceText
 import com.hse.database.CatalogItemTagsTable
 import com.hse.database.CatalogItemsTable
 import com.hse.database.MeasurementUnitsTable
@@ -126,7 +127,7 @@ class StorageRepository {
 
             val status = if (reason == "spoiled") "discarded" else "consumed"
             val eventType = if (reason == "spoiled") "discarded" else "used"
-            StockItemsTable.update({ StockItemsTable.id eq stockItem[StockItemsTable.id] }) { row ->
+            StockItemsTable.update({ (StockItemsTable.id eq stockItem[StockItemsTable.id]) and (StockItemsTable.familyId eq familyId) }) { row ->
                 row[StockItemsTable.status] = status
             }
 
@@ -160,7 +161,7 @@ class StorageRepository {
         return StorageProductResponse(
             id = row[StockItemsTable.publicId],
             name = getNameItemName(nameItemId),
-            amount = "${row[StockItemsTable.inputQuantity].stripTrailingZeros().toPlainString()} шт.",
+            amount = ServiceText.text("amount.pieces", row[StockItemsTable.inputQuantity].stripTrailingZeros().toPlainString()),
             tagIds = tagIds,
             imageKey = tagIds.firstOrNull(),
             addedAtMillis = row[StockItemsTable.createdAt].toEpochMilli(),
@@ -172,7 +173,7 @@ class StorageRepository {
     private fun findFamilyId(userId: UUID): UUID? =
         MembershipsTable.selectAll()
             .where { MembershipsTable.userId eq userId }
-            .firstOrNull()
+            .limit(2).toList().singleOrNull()
             ?.get(MembershipsTable.familyId)
 
     private fun findUnitId(code: String): UUID? =
@@ -238,7 +239,7 @@ class StorageRepository {
         UsersTable.selectAll()
             .where { UsersTable.id eq userId }
             .firstOrNull()
-            ?.let { it[UsersTable.displayName] ?: it[UsersTable.email] }
+            ?.let { if (it[UsersTable.deactivatedAt] != null) com.hse.i18n.ServiceText.text("user.deleted") else it[UsersTable.displayName] ?: it[UsersTable.email] }
 
     private fun parseAmount(amount: String): BigDecimal {
         val raw = NUMBER_PATTERN.find(amount)?.value?.replace(',', '.') ?: "1"

@@ -1,5 +1,6 @@
 package com.hse.recipes
 
+import com.hse.auth.ApiError
 import com.hse.auth.ErrorResponse
 import com.hse.security.authenticatedUserId
 import io.ktor.http.HttpStatusCode
@@ -15,7 +16,7 @@ fun Route.recipeRoutes(repository: RecipeRepository = RecipeRepository()) {
         get {
             val userId = call.authenticatedUserId()
             if (userId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 return@get
             }
             call.respond(repository.getRecipes(userId))
@@ -24,13 +25,17 @@ fun Route.recipeRoutes(repository: RecipeRepository = RecipeRepository()) {
         get("/{recipeId}") {
             val userId = call.authenticatedUserId()
             val recipeId = call.parameters["recipeId"]?.toIntOrNull()
-            if (userId == null || recipeId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+            if (userId == null) {
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
+                return@get
+            }
+            if (recipeId == null) {
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse(ApiError.INVALID_RECIPE_ID))
                 return@get
             }
             val recipe = repository.getRecipe(userId, recipeId)
             if (recipe == null) {
-                call.respond(HttpStatusCode.NotFound, ErrorResponse("Recipe not found"))
+                call.respond(HttpStatusCode.NotFound, ErrorResponse(ApiError.RECIPE_NOT_FOUND))
             } else {
                 call.respond(recipe)
             }
@@ -39,13 +44,17 @@ fun Route.recipeRoutes(repository: RecipeRepository = RecipeRepository()) {
         post("/{recipeId}/missing-to-shopping") {
             val userId = call.authenticatedUserId()
             val recipeId = call.parameters["recipeId"]?.toIntOrNull()
-            if (userId == null || recipeId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+            if (userId == null) {
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
+                return@post
+            }
+            if (recipeId == null) {
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse(ApiError.INVALID_RECIPE_ID))
                 return@post
             }
             val response = repository.addMissingToShopping(userId, recipeId)
             if (response == null) {
-                call.respond(HttpStatusCode.NotFound, ErrorResponse("Recipe not found"))
+                call.respond(HttpStatusCode.NotFound, ErrorResponse(ApiError.RECIPE_NOT_FOUND))
             } else {
                 call.respond(response)
             }
@@ -54,14 +63,18 @@ fun Route.recipeRoutes(repository: RecipeRepository = RecipeRepository()) {
         post("/{recipeId}/favorite") {
             val userId = call.authenticatedUserId()
             val recipeId = call.parameters["recipeId"]?.toIntOrNull()
-            if (userId == null || recipeId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+            if (userId == null) {
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
+                return@post
+            }
+            if (recipeId == null) {
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse(ApiError.INVALID_RECIPE_ID))
                 return@post
             }
 
             val recipe = repository.setFavorite(userId, recipeId, call.receive<FavoriteRecipeRequest>().isFavorite)
             if (recipe == null) {
-                call.respond(HttpStatusCode.NotFound, ErrorResponse("Recipe not found"))
+                call.respond(HttpStatusCode.NotFound, ErrorResponse(ApiError.RECIPE_NOT_FOUND))
             } else {
                 call.respond(recipe)
             }

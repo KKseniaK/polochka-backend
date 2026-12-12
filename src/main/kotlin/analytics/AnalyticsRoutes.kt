@@ -1,5 +1,6 @@
 package com.hse.analytics
 
+import com.hse.auth.ApiError
 import com.hse.auth.ErrorResponse
 import com.hse.security.authenticatedUserId
 import io.ktor.http.HttpStatusCode
@@ -14,7 +15,7 @@ fun Route.analyticsRoutes(repository: AnalyticsRepository = AnalyticsRepository(
         get("/summary") {
             val userId = call.authenticatedUserId()
             if (userId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 return@get
             }
 
@@ -24,7 +25,7 @@ fun Route.analyticsRoutes(repository: AnalyticsRepository = AnalyticsRepository(
 
             val summary = repository.getSummary(userId, month)
             if (summary == null) {
-                call.respond(HttpStatusCode.NotFound, ErrorResponse("Family not found"))
+                call.respond(HttpStatusCode.NotFound, ErrorResponse(ApiError.FAMILY_NOT_FOUND))
             } else {
                 call.respond(summary)
             }

@@ -1,5 +1,6 @@
 package com.hse.profile
 
+import com.hse.auth.ApiError
 import com.hse.auth.ErrorResponse
 import com.hse.security.authenticatedUserId
 import io.ktor.http.HttpStatusCode
@@ -15,13 +16,13 @@ fun Route.profileRoutes(repository: ProfileRepository = ProfileRepository()) {
         get {
             val userId = call.authenticatedUserId()
             if (userId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 return@get
             }
 
             val profile = repository.getProfile(userId)
             if (profile == null) {
-                call.respond(HttpStatusCode.NotFound, ErrorResponse("User not found"))
+                call.respond(HttpStatusCode.NotFound, ErrorResponse(ApiError.USER_NOT_FOUND))
                 return@get
             }
 
@@ -31,7 +32,7 @@ fun Route.profileRoutes(repository: ProfileRepository = ProfileRepository()) {
         put {
             val userId = call.authenticatedUserId()
             if (userId == null) {
-                call.respond(HttpStatusCode.Unauthorized, ErrorResponse("Invalid token"))
+                call.respond(HttpStatusCode.Unauthorized, ErrorResponse(ApiError.INVALID_TOKEN))
                 return@put
             }
 
@@ -39,16 +40,16 @@ fun Route.profileRoutes(repository: ProfileRepository = ProfileRepository()) {
             val email = request.email.trim()
             val displayName = request.displayName.trim()
             if (displayName.isBlank() || !email.isValidEmail()) {
-                call.respond(HttpStatusCode.BadRequest, ErrorResponse("Check name and email"))
+                call.respond(HttpStatusCode.BadRequest, ErrorResponse(ApiError.CHECK_NAME_AND_EMAIL))
                 return@put
             }
 
             when (val result = repository.updateProfile(userId, displayName, email)) {
                 is UpdateProfileResult.Updated -> call.respond(result.profile)
-                UpdateProfileResult.EmailAlreadyExists -> {
-                    call.respond(HttpStatusCode.Conflict, ErrorResponse("User with this email already exists"))
+                UpdateProfileResult.EmailChangeRequired -> {
+                    call.respond(HttpStatusCode.Conflict, ErrorResponse(ApiError.EMAIL_CHANGE_REQUIRES_VERIFICATION))
                 }
-                UpdateProfileResult.NotFound -> call.respond(HttpStatusCode.NotFound, ErrorResponse("User not found"))
+                UpdateProfileResult.NotFound -> call.respond(HttpStatusCode.NotFound, ErrorResponse(ApiError.USER_NOT_FOUND))
             }
         }
     }

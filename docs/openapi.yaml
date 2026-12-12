@@ -6,6 +6,10 @@ info:
     OpenAPI-спецификация текущего MVP backend приложения Polochka.
     API используется Android-клиентом для авторизации, онбординга, профиля,
     семьи, хранилища, списка покупок, рецептов и аналитики.
+    Неверный формат ID ресурса возвращает 400; недействительная сессия — 401.
+    Чужие объекты не раскрываются и возвращают 404. Управление участниками требует роли владельца (403).
+    Служебные подписи и письма поддерживают Accept-Language ru/en, по умолчанию ru.
+    Ответ содержит Content-Language и Vary Accept-Language. Каталог и пользовательский контент не переводятся.
 servers:
   - url: http://127.0.0.1:8080
     description: Local backend
@@ -26,6 +30,199 @@ security:
   - bearerAuth: []
 
 paths:
+  /auth/email/change:
+    post:
+      tags: [Auth]
+      summary: Request confirmation of a new email using the current password
+      description: >
+        Old email remains active until confirmation. Limits are 3 per account per hour,
+        20 per source per hour and 5 per target address per hour. Wrong current password
+        is 403 reauthentication_failed and does not revoke the session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+                  format: password
+                  writeOnly: true
+      responses:
+        '202':
+          description: Change request queued, not confirmation of delivery
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Current password is incorrect
+        '409':
+          description: Address already belongs to an account
+        '429':
+          description: Too many requests; Retry-After contains seconds
+        '503':
+          description: Mail unavailable
+  /auth/email/change/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm a pending email change and revoke all account sessions
+      security: []
+      description: >
+        Accepts only a change token, not an ordinary verification or reset token.
+        Limits are 40 per source per hour and 5 per token per 15 minutes.
+        Password remains unchanged. Old address notification is queued after commit.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MailTokenRequest'
+      responses:
+        '200':
+          description: Address changed; userId identifies which local session may be cleared
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId]
+                properties:
+                  userId:
+                    type: string
+                    format: uuid
+        '400':
+          description: Invalid, expired, replaced or used link
+        '409':
+          description: Target address became unavailable; no partial change
+        '429':
+          description: Too many requests; Retry-After contains seconds
+
+  /auth/email/verification/request:
+    post:
+      tags: [Auth]
+      summary: Resend verification to the authenticated account email
+      description: >
+        No address is accepted from the caller. Limits are 3 requests per account per
+        15 minutes and 20 per source per hour. Accepted means queued, not delivered.
+        Already verified accounts receive the same acceptance without sending mail.
+      responses:
+        '202':
+          description: Request accepted, empty body
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          description: Too many requests; Retry-After contains seconds until retry
+        '503':
+          description: Mail disabled or queue full
+  /auth/email/confirm:
+    post:
+      tags: [Auth]
+      summary: Confirm email ownership using a one-use link
+      security: []
+      description: >
+        Token expires in one hour. This does not create a session or revoke existing
+        sessions. Resending, password recovery or changing email invalidates old links.
+        Limits are 40 requests per source per hour and 5 per token per 15 minutes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{43}$'
+                  writeOnly: true
+      responses:
+        '204':
+          description: Address verified
+        '400':
+          description: Malformed, expired, used or invalidated token
+        '429':
+          description: Too many requests; Retry-After contains seconds until retry
+
+  /auth/password/forgot:
+    post:
+      tags: [Auth]
+      summary: Request a password recovery email
+      security: []
+      description: >
+        Existing and unknown valid addresses receive the same response. Accepted means queued,
+        not confirmed delivery. Limits are 20 requests per source per hour and 3 per email
+        per 15 minutes. The configured link carries a one-use token in its fragment, valid
+        for 15 minutes. No token is returned through this API.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 254
+      responses:
+        '202':
+          description: Generic acceptance, independent of account existence
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message:
+                    type: string
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          description: Too many requests. Retry-After contains seconds until retry.
+        '503':
+          description: Mail delivery is disabled or the local request queue is full
+
+  /auth/password/reset:
+    post:
+      tags: [Auth]
+      summary: Set a new password using a recovery token
+      security: []
+      description: >
+        Atomically replaces the password, consumes the link and revokes all account sessions.
+        Concurrent reuse succeeds at most once. Limits are 20 requests per source per hour
+        and 5 per token per 15 minutes. Login is required after success.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, password]
+              properties:
+                token:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{43}$'
+                  writeOnly: true
+                password:
+                  type: string
+                  format: password
+                  writeOnly: true
+                  minLength: 15
+                  description: At least 15 Unicode code points, at most 72 UTF-8 bytes; same policy as registration.
+      responses:
+        '204':
+          description: Password changed and all previous sessions revoked
+        '400':
+          description: Invalid password or invalid, expired or already used token
+        '429':
+          description: Too many requests. Retry-After contains seconds until retry.
+
   /auth/logout:
     post:
       tags: [Auth]
@@ -41,6 +238,9 @@ paths:
     post:
       tags: [Auth]
       summary: Register user
+      description: >
+        New users have emailVerified false. Verification mail is queued if configured;
+        disabled or unavailable mail does not roll back successful registration.
       security: []
       requestBody:
         required: true
@@ -117,6 +317,7 @@ paths:
     put:
       tags: [Profile]
       summary: Update current user profile
+      description: Email must match current address; use the email change flow for a new address (409 email_change_requires_verification).
       requestBody:
         required: true
         content:
@@ -200,11 +401,20 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Owner role required; removing yourself is forbidden
+        '404':
+          description: Member absent from the caller's family, including an existing user in another family
 
   /family/invitations:
     post:
       tags: [Family]
-      summary: Create family invitation
+      summary: Queue a family invitation email
+      description: >
+        Verified owner required. 10 requests per owner per hour and 3 per recipient
+        per day. Token is sent by email only and expires in 72 hours. Reinvite replaces
+        the previous token. Empty inviteLink is retained for response compatibility;
+        member describes the request, not an actual membership.
       requestBody:
         required: true
         content:
@@ -212,8 +422,8 @@ paths:
             schema:
               $ref: '#/components/schemas/InviteFamilyMemberRequest'
       responses:
-        '200':
-          description: Invitation created
+        '202':
+          description: Request queued; not proof of delivery
           content:
             application/json:
               schema:
@@ -224,8 +434,206 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          description: Too many requests; Retry-After contains seconds
+        '503':
+          description: Mail unavailable
+
+  /family/ownership/transfer:
+    post:
+      tags: [Family]
+      summary: Transfer sole family ownership to a verified active member
+      description: >
+        Current owner and current password required. Previous owner becomes a member;
+        sessions and joining dates stay unchanged. Old invitations are revoked.
+        Five attempts per account per hour. Account and family identifiers bind the confirmation.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ownerId, familyId, memberId, password]
+              properties:
+                ownerId:
+                  type: string
+                  format: uuid
+                familyId:
+                  type: string
+                  format: uuid
+                memberId:
+                  type: string
+                  format: uuid
+                password:
+                  type: string
+                  format: password
+                  writeOnly: true
+      responses:
+        '200':
+          description: Roles changed atomically
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Owner role, verification or correct current password required
         '409':
-          $ref: '#/components/responses/Conflict'
+          description: Account or family changed, or candidate ineligible
+        '429':
+          description: Too many attempts; Retry-After contains seconds
+  /auth/account/deactivation-preview:
+    get:
+      tags: [Auth]
+      summary: Preview deactivation and the earliest eligible successor
+      responses:
+        '200':
+          description: Conditions computed from the current family
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [userId, canDeactivate, archiveFamily]
+                properties:
+                  userId:
+                    type: string
+                    format: uuid
+                  familyId:
+                    type: string
+                    nullable: true
+                  successorId:
+                    type: string
+                    nullable: true
+                  successorName:
+                    type: string
+                    nullable: true
+                  canDeactivate:
+                    type: boolean
+                  archiveFamily:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: Family membership is ambiguous; review required
+  /auth/account/deactivate:
+    post:
+      tags: [Auth]
+      summary: Deactivate account with automatic time-based ownership succession
+      description: >
+        Five attempts per account per hour. Current password and reviewed account/family/successor
+        identifiers required. Old sessions and links are revoked. Login identity is anonymized;
+        shared content and its references remain. A last-member family is archived.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [userId, password]
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                password:
+                  type: string
+                  format: password
+                  writeOnly: true
+                familyId:
+                  type: string
+                  nullable: true
+                successorId:
+                  type: string
+                  nullable: true
+      responses:
+        '204':
+          description: Account deactivated; clear only its local session and cache
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Current password is incorrect
+        '409':
+          description: No eligible successor or reviewed account/family conditions changed
+        '429':
+          description: Too many attempts; Retry-After contains seconds
+
+  /family/invitations/preview:
+    post:
+      tags: [Family]
+      summary: Inspect invitation for the current verified recipient
+      description: Invalid, expired or foreign-address tokens reveal no family information. Limit 30 per account per hour.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MailTokenRequest'
+      responses:
+        '200':
+          description: Invitation and current family summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [familyName, needsLeaveConfirmation]
+                properties:
+                  familyName:
+                    type: string
+                  currentFamilyName:
+                    type: string
+                    nullable: true
+                  needsLeaveConfirmation:
+                    type: boolean
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Email verification required
+        '410':
+          description: Invalid, expired or inaccessible invitation
+        '429':
+          description: Too many requests
+  /family/invitations/accept:
+    post:
+      tags: [Family]
+      summary: Join a family after verified email and explicit consent
+      description: >
+        Limit 20 per account per hour. A previous membership requires leaveCurrentFamily true.
+        An owner with remaining members cannot leave. An empty previous family is archived;
+        its data is neither deleted nor transferred. Successful clients must invalidate family caches.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token]
+              properties:
+                token:
+                  type: string
+                  pattern: '^[A-Za-z0-9_-]{43}$'
+                  writeOnly: true
+                leaveCurrentFamily:
+                  type: boolean
+                  default: false
+      responses:
+        '200':
+          description: Membership changed and invitation consumed atomically
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FamilyResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: Email verification required
+        '409':
+          description: Consent missing, owner cannot leave, or already a member
+        '410':
+          description: Invalid, expired, used or inaccessible invitation
+        '429':
+          description: Too many requests
 
   /storage/products:
     get:
@@ -615,12 +1023,26 @@ components:
   schemas:
     ErrorResponse:
       type: object
-      required: [message]
+      required: [message, code]
       properties:
         message:
           type: string
+          description: Compatibility fallback; clients should localize by code and HTTP status.
+        code:
+          type: string
+          description: Stable machine identifier, independent of display language.
       example:
         message: Invalid token
+        code: invalid_token
+
+    MailTokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          writeOnly: true
 
     LoginRequest:
       type: object
@@ -675,7 +1097,7 @@ components:
 
     UserResponse:
       type: object
-      required: [id, email]
+      required: [id, email, emailVerified]
       properties:
         id:
           type: string
@@ -683,6 +1105,9 @@ components:
         email:
           type: string
           format: email
+        emailVerified:
+          type: boolean
+          description: True only after explicit email confirmation
         displayName:
           type: string
           nullable: true
@@ -761,6 +1186,14 @@ components:
       type: object
       required: [id, name, email, role, status]
       properties:
+        joinedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Time of joining this family, preserved during ownership transfer
+        emailVerified:
+          type: boolean
+          default: false
         id:
           type: string
           format: uuid
@@ -793,6 +1226,8 @@ components:
       properties:
         inviteLink:
           type: string
+          deprecated: true
+          description: Always empty; invitation token is delivered by service email only
         member:
           $ref: '#/components/schemas/FamilyMemberResponse'
 

@@ -1,0 +1,9 @@
+:root{font-family:system-ui,-apple-system,sans-serif;color:#281915;background:#f4eee6;color-scheme:light}
+*{box-sizing:border-box}body{margin:0;padding:48px 20px;min-height:100vh;display:grid;place-items:center}
+main{background:#fffdf9;border:1px solid #e4dcd2;box-shadow:0 16px 64px #28191512;border-radius:28px;padding:32px;max-width:500px;width:100%}
+.brand{font-weight:800;font-size:20px;margin-bottom:36px}.brand span{font-weight:400;color:#72645c;font-size:14px}
+h1{font-size:30px;line-height:1.2;letter-spacing:-.6px}p{line-height:1.65;white-space:pre-line}label{display:block;margin:20px 0 8px}
+input{width:100%;border:1px solid #bdb0a5;border-radius:14px;padding:14px;font:inherit;background:#fffdf9;color:inherit}
+button{margin-top:24px;width:100%;min-height:50px;border:0;border-radius:16px;background:#98a3e9;color:#281915;font:inherit;font-weight:650;cursor:pointer}
+button:disabled{opacity:.6;cursor:wait}input:focus-visible,button:focus-visible{outline:3px solid #534bb4;outline-offset:3px}
+.foot{font-size:13px;color:#72645c;margin-top:32px} [hidden]{display:none!important}
