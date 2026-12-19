@@ -103,7 +103,7 @@ class ShoppingRepository(
 
             if (reason == REASON_BOUGHT_TO_STORAGE) {
                 val parsedProduct = parseCatalogProductFromTitle(item[ShoppingItemsTable.title])
-                storageRepository.addProduct(
+                checkNotNull(storageRepository.addProduct(
                     userId = userId,
                     request = CreateStorageProductRequest(
                         name = parsedProduct.name,
@@ -111,18 +111,18 @@ class ShoppingRepository(
                         tagIds = findCatalogTagCodes(parsedProduct.name),
                         expirationAtMillis = null,
                     ),
-                )
+                )) { "Unable to create stock item" }
             }
 
-            ShoppingUpdateResult.Success(item.toResponse(userId))
+            ShoppingUpdateResult.Success(requireNotNull(findFamilyItem(familyId, publicId)).toResponse(userId))
         }
 
     fun moveToStorage(userId: UUID, request: MoveShoppingToStorageRequest): List<ShoppingItemResponse> =
         transaction {
             val familyId = findFamilyId(userId) ?: return@transaction emptyList()
-            request.itemIds.distinct().mapNotNull { publicId ->
+            request.itemIds.distinct().sorted().mapNotNull { publicId ->
                 val item = findFamilyItem(familyId, publicId) ?: return@mapNotNull null
-                if (item[ShoppingItemsTable.status] == STATUS_MOVED_TO_STORAGE) return@mapNotNull null
+                if (item[ShoppingItemsTable.status] !in setOf(STATUS_ACTIVE, STATUS_BOUGHT)) return@mapNotNull null
                 val parsedProduct = parseCatalogProductFromTitle(item[ShoppingItemsTable.title])
 
                 storageRepository.addProduct(
@@ -140,7 +140,7 @@ class ShoppingRepository(
                     row[ShoppingItemsTable.version] = item[ShoppingItemsTable.version] + 1
                 }
                 insertHistory(familyId, item, userId, EVENT_MOVED_TO_STORAGE, REASON_BOUGHT_TO_STORAGE)
-                item.toResponse(userId)
+                requireNotNull(findFamilyItem(familyId, publicId)).toResponse(userId)
             }
         }
 
@@ -172,6 +172,7 @@ class ShoppingRepository(
     private fun findFamilyItem(familyId: UUID, publicId: Int): ResultRow? =
         ShoppingItemsTable.selectAll()
             .where { (ShoppingItemsTable.familyId eq familyId) and (ShoppingItemsTable.publicId eq publicId) }
+            .forUpdate()
             .firstOrNull()
 
     private fun conflictFor(
@@ -180,15 +181,15 @@ class ShoppingRepository(
         version: Int,
         desiredChecked: Boolean? = null,
     ): ShoppingConflictResponse? {
-        // Автор списка для MVP всегда главный: его действия не конфликтуют с действиями семьи.
-        if (item[ShoppingItemsTable.createdByUserId] == userId) return null
-
+        // Versions and terminal states apply to authors as well as other family members.
         val state = when {
-            desiredChecked == false -> "foreign_uncheck_forbidden"
             item[ShoppingItemsTable.status] == STATUS_DELETED -> "deleted_by_owner"
+            item[ShoppingItemsTable.status] == STATUS_MOVED_TO_STORAGE -> "version_changed"
+            item[ShoppingItemsTable.version] != version -> "version_changed"
+            item[ShoppingItemsTable.createdByUserId] == userId -> null
+            desiredChecked == false -> "foreign_uncheck_forbidden"
             item[ShoppingItemsTable.boughtByUserId] == userId && desiredChecked == true -> "bought_by_you"
             item[ShoppingItemsTable.status] == STATUS_BOUGHT && item[ShoppingItemsTable.boughtByUserId] != userId -> "bought_by_owner"
-            item[ShoppingItemsTable.version] != version -> "version_changed"
             else -> null
         } ?: return null
 

@@ -122,8 +122,11 @@ class StorageRepository {
             val stockItem = StockItemsTable
                 .selectAll()
                 .where { (StockItemsTable.publicId eq productId) and (StockItemsTable.familyId eq familyId) }
+                .forUpdate()
                 .firstOrNull()
                 ?: return@transaction null
+
+            if (stockItem[StockItemsTable.status] != "active") return@transaction null
 
             val status = if (reason == "spoiled") "discarded" else "consumed"
             val eventType = if (reason == "spoiled") "discarded" else "used"
