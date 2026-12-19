@@ -1,6 +1,7 @@
 package com.hse.recipes
 
 import com.hse.i18n.ServiceText
+import com.hse.database.FamiliesTable
 import com.hse.database.CatalogItemsTable
 import com.hse.database.FavoriteRecipesTable
 import com.hse.database.MembershipsTable
@@ -21,6 +22,7 @@ import org.jetbrains.exposed.sql.SqlExpressionBuilder.inList
 import org.jetbrains.exposed.sql.and
 import org.jetbrains.exposed.sql.deleteWhere
 import org.jetbrains.exposed.sql.insert
+import org.jetbrains.exposed.sql.insertIgnore
 import org.jetbrains.exposed.sql.selectAll
 import org.jetbrains.exposed.sql.transactions.transaction
 
@@ -60,6 +62,10 @@ class RecipeRepository {
     fun addMissingToShopping(userId: UUID, publicId: Int): MissingToShoppingResponse? =
         transaction {
             val familyId = findFamilyId(userId) ?: return@transaction null
+            // Serialize recipe transfers within one family, including different recipes/users.
+            FamiliesTable.selectAll().where { FamiliesTable.id eq familyId }.forUpdate().firstOrNull()
+                ?: return@transaction null
+            if (findFamilyId(userId) != familyId) return@transaction null
             val context = buildAvailabilityContext(userId, familyId)
             val recipe = RecipesTable
                 .selectAll()
@@ -80,6 +86,7 @@ class RecipeRepository {
                 .toSet()
 
             val ingredientsToAdd = missingIngredients
+                .distinctBy { it.name.normalizeShoppingTitle() }
                 .filterNot { it.name.normalizeShoppingTitle() in existingShoppingTitles }
 
             ingredientsToAdd.forEach { ingredient ->
@@ -110,16 +117,11 @@ class RecipeRepository {
             val recipeId = recipe[RecipesTable.id]
 
             if (isFavorite) {
-                val alreadyFavorite = FavoriteRecipesTable
-                    .selectAll()
-                    .where { (FavoriteRecipesTable.userId eq userId) and (FavoriteRecipesTable.recipeId eq recipeId) }
-                    .any()
-                if (!alreadyFavorite) {
-                    FavoriteRecipesTable.insert { row ->
-                        row[FavoriteRecipesTable.id] = UUID.randomUUID()
-                        row[FavoriteRecipesTable.userId] = userId
-                        row[FavoriteRecipesTable.recipeId] = recipeId
-                    }
+                // The unique (user, recipe) constraint handles simultaneous retries atomically.
+                FavoriteRecipesTable.insertIgnore { row ->
+                    row[FavoriteRecipesTable.id] = UUID.randomUUID()
+                    row[FavoriteRecipesTable.userId] = userId
+                    row[FavoriteRecipesTable.recipeId] = recipeId
                 }
             } else {
                 FavoriteRecipesTable.deleteWhere {
